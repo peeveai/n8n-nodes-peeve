@@ -1,64 +1,37 @@
-# Publishes this n8n community node package to npm with provenance.
+# Publishes @peeve/n8n-nodes-peeve to npm when a GitHub Release is published.
 #
-# Starting May 1 2026, n8n requires all community nodes to be published via
-# GitHub Actions with npm provenance statements. This workflow satisfies that
-# requirement. Provenance lets anyone cryptographically verify that a package
-# was built by this exact workflow, from this exact repository and commit.
+# HOW TO RELEASE
+#   1. Add an entry to CHANGELOG.md on main.
+#   2. On GitHub: Releases > Draft a new release. Create a tag named after the
+#      version (e.g. 0.2.0, no "v"), target main, write the notes, Publish.
+#   3. This workflow sets package.json to the tag's version, lints, tests,
+#      builds and stages the package on npm with provenance.
+#   4. Approve it: npmjs.com > @peeve/n8n-nodes-peeve > Staged Packages >
+#      Approve (asks for 2FA), or `npm stage approve <stage-id>` locally.
+#      Nothing is installable until it is approved.
 #
-# ─── PREREQUISITES ─────────────────────────────────────────────────────────────
+# WHY STAGED
+#   npm no longer lets a token that bypasses 2FA publish directly, and trusted
+#   publishing can only be set up on a package that already exists. Staged
+#   publishing works for both the first release and later ones: CI uploads,
+#   a maintainer approves with 2FA.
 #
-# @n8n/node-cli ≥ 0.23.0 is required. Earlier versions do not support the
-# provenance flag passed by `npm run release` in CI, and the publish step will
-# fail. Check the version installed in this project with:
-#
-#   npm list @n8n/node-cli
-#
-# To upgrade, add @n8n/node-cli@latest as a dev dependency using your package manager.
-#
-# ─── ONE-TIME SETUP ────────────────────────────────────────────────────────────
-#
-# FIRST PUBLISH: npm only lets you add a Trusted Publisher to a package that
-# already exists, so the first release needs a token:
-#   1. On npmjs.com create a granular access token with read and write on the
-#      @peeve scope (or all packages), with "Bypass 2FA" ticked.
-#   2. Add it to this repo as the Actions secret NPM_TOKEN.
-#   3. Run this workflow once (Actions > Publish > Run workflow).
-#   4. Set up the Trusted Publisher below, then delete the NPM_TOKEN secret and
-#      revoke the token. Later releases authenticate with OIDC only.
-#
-# npm Trusted Publishing (OIDC).
-#   On npmjs.com: @peeve/n8n-nodes-peeve > Settings > Trusted Publisher >
-#   GitHub Actions:
-#     Organization or user: peeveai
-#     Repository:           n8n-nodes-peeve
-#     Workflow filename:    publish.yml
-#     Environment:          (blank)
-# Trusted publishing needs npm 11.5.1 or later; the workflow updates npm first.
-# Provenance is signed by GitHub's OIDC token (id-token: write below).
-#
-# ─── HOW TO RELEASE ────────────────────────────────────────────────────────────
-#
-# Option 1, automatic version (usual): Actions > Publish > Run workflow, choose
-#   patch, minor or major. The next version is worked out from the latest
-#   x.y.z tag. The workflow bumps package.json, adds a CHANGELOG.md entry from
-#   the merged pull requests, commits to main, tags, publishes to npm and
-#   creates the GitHub Release.
-# Option 2, by hand: publish a GitHub Release whose tag is the version (e.g.
-#   1.2.0). The version is taken from the tag; package.json is set from it at
-#   build time. Draft releases do not publish.
+# AUTH
+#   First release: the NPM_TOKEN repository secret (a granular token with
+#   publish rights on @peeve; a stage-only token is enough).
+#   After the first release: on npmjs.com add a Trusted Publisher for
+#   @peeve/n8n-nodes-peeve (GitHub Actions, organization peeveai, repository
+#   n8n-nodes-peeve, workflow publish.yml, environment blank, allow
+#   "npm stage publish"), then delete NPM_TOKEN. npm uses OIDC when a trusted
+#   publisher matches and falls back to the token otherwise. A new trusted
+#   publisher expires if it is not used within 2 days, so add it right before
+#   the next release.
 
 name: Publish
 
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      bump:
-        description: 'Version bump'
-        type: choice
-        options: [patch, minor, major]
-        default: patch
 
 concurrency:
   group: publish
@@ -66,20 +39,15 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish to npm
+    name: Stage on npm
     runs-on: ubuntu-latest
-
     permissions:
       # OIDC token for npm trusted publishing and provenance.
       id-token: write
-      # Push the version commit and tag, and create the GitHub Release.
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'release' && github.ref || 'main' }}
-          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -88,81 +56,57 @@ jobs:
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
+      - name: Update npm (staged publishing needs 11.15.0 or later)
+        run: npm install -g npm@latest
+
       - name: Work out the version
         id: version
         env:
-          EVENT: ${{ github.event_name }}
           TAG: ${{ github.event.release.tag_name }}
-          BUMP: ${{ inputs.bump }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          last=$(git tag --list '[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
-          if [ "$EVENT" = "release" ]; then
-            v="${TAG#v}"
-            echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Release tag $TAG is not a version like 1.2.3"; exit 1; }
-          else
-            base="${last:-0.0.0}"
-            IFS=. read -r major minor patch <<< "$base"
-            case "$BUMP" in
-              major) v="$((major + 1)).0.0" ;;
-              minor) v="$major.$((minor + 1)).0" ;;
-              *)     v="$major.$minor.$((patch + 1))" ;;
-            esac
-          fi
+          v="${TAG#v}"
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Release tag $TAG is not a version like 1.2.3"; exit 1; }
           if npm view "$(node -p "require('./package.json').name")@$v" version >/dev/null 2>&1; then
             echo "Version $v is already on npm"; exit 1
           fi
+          if [ "$PRERELEASE" = "true" ]; then tag=next; else tag=latest; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "previous=$last" >> "$GITHUB_OUTPUT"
-          echo "Releasing $v (previous tag: ${last:-none})"
+          echo "dist_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Staging $v with dist-tag $tag"
 
       - name: Set package.json version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: npm version "$VERSION" --no-git-tag-version --allow-same-version
 
-      - name: Write the changelog entry, commit and tag
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          PREVIOUS: ${{ steps.version.outputs.previous }}
-        run: |
-          args=(-f "tag_name=$VERSION" -f "target_commitish=main")
-          [ -n "$PREVIOUS" ] && args+=(-f "previous_tag_name=$PREVIOUS")
-          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${args[@]}" --jq .body > release-notes.md
-          node -e '
-            const fs = require("fs");
-            const notes = fs.readFileSync("release-notes.md", "utf8").trim();
-            const date = new Date().toISOString().slice(0, 10);
-            const file = "CHANGELOG.md";
-            const old = fs.readFileSync(file, "utf8");
-            const entry = `## ${process.env.VERSION} (${date})\n\n${notes}\n\n`;
-            fs.writeFileSync(file, old.replace(/^# Changelog\n\n/, (h) => h + entry));
-          '
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json CHANGELOG.md
-          git commit -m "Release $VERSION"
-          git tag -a "$VERSION" -m "$VERSION"
-          git push origin HEAD:main "$VERSION"
-
       - name: Install dependencies
         run: npm ci
 
-      - name: Update npm for trusted publishing
-        run: npm install -g npm@latest
+      - name: Lint
+        run: npm run lint
 
-      - name: Publish
-        # Lints, builds and publishes with provenance. npm authenticates through
-        # the trusted publisher (OIDC) when one is set up, and otherwise falls
-        # back to the NPM_TOKEN secret (needed once, for the very first publish).
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Stage on npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm run release
+          # Lets the package's prepublishOnly guard (n8n-node prerelease) through.
+          RELEASE_MODE: '1'
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+        run: npm stage publish --provenance --access public --tag "$DIST_TAG"
 
-      - name: Create the GitHub Release
-        if: github.event_name == 'workflow_dispatch'
+      - name: Summary
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file release-notes.md
+        run: |
+          {
+            echo "### @peeve/n8n-nodes-peeve $VERSION is staged on npm"
+            echo
+            echo "Approve it at https://www.npmjs.com/package/@peeve/n8n-nodes-peeve (Staged Packages tab, 2FA)."
+            echo "It is not installable until approved."
+          } >> "$GITHUB_STEP_SUMMARY"
