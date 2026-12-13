@@ -1,0 +1,68 @@
+{
+	"name": "@peeve/n8n-nodes-peeve",
+	"version": "0.1.0",
+	"description": "Read Peeve conversations, appointments, leads and analytics with the Peeve API.",
+	"license": "MIT",
+	"homepage": "https://peeve.ai",
+	"keywords": [
+		"n8n-community-node-package",
+		"n8n",
+		"peeve",
+		"customer support",
+		"ai agent",
+		"analytics",
+		"leads"
+	],
+	"author": {
+		"name": "Peeve",
+		"email": "support@peeve.ai",
+		"url": "https://peeve.ai"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/peeveai/n8n-nodes-peeve.git"
+	},
+	"bugs": {
+		"url": "https://github.com/peeveai/n8n-nodes-peeve/issues"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease",
+		"test": "vitest run"
+	},
+	"files": [
+		"dist"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/PeeveApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/Peeve/Peeve.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "^1.5.3",
+		"eslint": "9.32.0",
+		"prettier": "3.10.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2",
+		"vitest": "^5.1.2"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	},
+	"engines": {
+		"node": ">=24"
+	}
+}

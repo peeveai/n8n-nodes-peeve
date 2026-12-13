@@ -1,0 +1,18 @@
+{
+	"node": "@peeve/n8n-nodes-peeve.peeve",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication", "Sales", "Analytics"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://docs.peeve.ai/authentication/credentials"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://docs.peeve.ai/api/overview"
+			}
+		]
+	}
+}

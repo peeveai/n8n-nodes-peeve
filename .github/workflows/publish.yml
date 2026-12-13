@@ -1,0 +1,156 @@
+# Publishes this n8n community node package to npm with provenance.
+#
+# Starting May 1 2026, n8n requires all community nodes to be published via
+# GitHub Actions with npm provenance statements. This workflow satisfies that
+# requirement. Provenance lets anyone cryptographically verify that a package
+# was built by this exact workflow, from this exact repository and commit.
+#
+# ─── PREREQUISITES ─────────────────────────────────────────────────────────────
+#
+# @n8n/node-cli ≥ 0.23.0 is required. Earlier versions do not support the
+# provenance flag passed by `npm run release` in CI, and the publish step will
+# fail. Check the version installed in this project with:
+#
+#   npm list @n8n/node-cli
+#
+# To upgrade, add @n8n/node-cli@latest as a dev dependency using your package manager.
+#
+# ─── ONE-TIME SETUP ────────────────────────────────────────────────────────────
+#
+# npm Trusted Publishing (OIDC). No npm token is stored anywhere.
+#   On npmjs.com: @peeve/n8n-nodes-peeve > Settings > Trusted Publisher >
+#   GitHub Actions:
+#     Organization or user: peeveai
+#     Repository:           n8n-nodes-peeve
+#     Workflow filename:    publish.yml
+#     Environment:          (blank)
+# Trusted publishing needs npm 11.5.1 or later; the workflow updates npm first.
+# Provenance is signed by GitHub's OIDC token (id-token: write below).
+#
+# ─── HOW TO RELEASE ────────────────────────────────────────────────────────────
+#
+# Option 1, automatic version (usual): Actions > Publish > Run workflow, choose
+#   patch, minor or major. The next version is worked out from the latest
+#   x.y.z tag. The workflow bumps package.json, adds a CHANGELOG.md entry from
+#   the merged pull requests, commits to main, tags, publishes to npm and
+#   creates the GitHub Release.
+# Option 2, by hand: publish a GitHub Release whose tag is the version (e.g.
+#   1.2.0). The version is taken from the tag; package.json is set from it at
+#   build time. Draft releases do not publish.
+
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+
+    permissions:
+      # OIDC token for npm trusted publishing and provenance.
+      id-token: write
+      # Push the version commit and tag, and create the GitHub Release.
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.ref || 'main' }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Work out the version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          last=$(git tag --list '[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          if [ "$EVENT" = "release" ]; then
+            v="${TAG#v}"
+            echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Release tag $TAG is not a version like 1.2.3"; exit 1; }
+          else
+            base="${last:-0.0.0}"
+            IFS=. read -r major minor patch <<< "$base"
+            case "$BUMP" in
+              major) v="$((major + 1)).0.0" ;;
+              minor) v="$major.$((minor + 1)).0" ;;
+              *)     v="$major.$minor.$((patch + 1))" ;;
+            esac
+          fi
+          if npm view "$(node -p "require('./package.json').name")@$v" version >/dev/null 2>&1; then
+            echo "Version $v is already on npm"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "previous=$last" >> "$GITHUB_OUTPUT"
+          echo "Releasing $v (previous tag: ${last:-none})"
+
+      - name: Set package.json version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Write the changelog entry, commit and tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          args=(-f "tag_name=$VERSION" -f "target_commitish=main")
+          [ -n "$PREVIOUS" ] && args+=(-f "previous_tag_name=$PREVIOUS")
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${args[@]}" --jq .body > release-notes.md
+          node -e '
+            const fs = require("fs");
+            const notes = fs.readFileSync("release-notes.md", "utf8").trim();
+            const date = new Date().toISOString().slice(0, 10);
+            const file = "CHANGELOG.md";
+            const old = fs.readFileSync(file, "utf8");
+            const entry = `## ${process.env.VERSION} (${date})\n\n${notes}\n\n`;
+            fs.writeFileSync(file, old.replace(/^# Changelog\n\n/, (h) => h + entry));
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "Release $VERSION"
+          git tag -a "$VERSION" -m "$VERSION"
+          git push origin HEAD:main "$VERSION"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Update npm for trusted publishing
+        run: npm install -g npm@latest
+
+      - name: Publish
+        # Lints, builds and publishes with provenance. npm authenticates through
+        # the trusted publisher (OIDC); no npm token is used.
+        run: npm run release
+
+      - name: Create the GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file release-notes.md
