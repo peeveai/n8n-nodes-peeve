@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.0 (2026-12-13)
+## 0.1.1 (2026-12-13)
 
-**Full Changelog**: https://github.com/peeveai/n8n-nodes-peeve/commits/0.1.0
+First release on npm.
 
+- Read conversations (sessions) with transcripts, appointments, leads and analytics with a Peeve personal token.
+- Get Many operations page through results, with Return All or a Limit, and Peeve's filters.
+- Waits and retries on rate limits and brief outages; every error carries Peeve's request ID.
+- Usable as an AI agent tool.
+
+Appointment: Get and the Analytics Overview, Report, Churn and Page Stats operations answer "not available on the Peeve API yet" until Peeve ships those endpoints.
+
+0.1.0 was tagged but never published.
