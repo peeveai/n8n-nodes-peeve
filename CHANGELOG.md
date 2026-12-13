@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 (2026-12-13)
+
+- Published from GitHub Actions through npm trusted publishing (OIDC), with provenance. No code changes from 0.1.1.
+
 ## 0.1.1 (2026-12-13)
 
 First release on npm.
