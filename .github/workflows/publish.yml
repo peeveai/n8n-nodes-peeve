@@ -5,27 +5,15 @@
 #   2. On GitHub: Releases > Draft a new release. Create a tag named after the
 #      version (e.g. 0.2.0, no "v"), target main, write the notes, Publish.
 #   3. This workflow sets package.json to the tag's version, lints, tests,
-#      builds and stages the package on npm with provenance.
-#   4. Approve it: npmjs.com > @peeve/n8n-nodes-peeve > Staged Packages >
-#      Approve (asks for 2FA), or `npm stage approve <stage-id>` locally.
-#      Nothing is installable until it is approved.
-#
-# WHY STAGED
-#   npm no longer lets a token that bypasses 2FA publish directly, and trusted
-#   publishing can only be set up on a package that already exists. Staged
-#   publishing works for both the first release and later ones: CI uploads,
-#   a maintainer approves with 2FA.
+#      builds and publishes to npm with provenance. A pre-release goes out
+#      under the "next" dist-tag instead of "latest".
 #
 # AUTH
-#   First release: the NPM_TOKEN repository secret (a granular token with
-#   publish rights on @peeve; a stage-only token is enough).
-#   After the first release: on npmjs.com add a Trusted Publisher for
-#   @peeve/n8n-nodes-peeve (GitHub Actions, organization peeveai, repository
-#   n8n-nodes-peeve, workflow publish.yml, environment blank, allow
-#   "npm stage publish"), then delete NPM_TOKEN. npm uses OIDC when a trusted
-#   publisher matches and falls back to the token otherwise. A new trusted
-#   publisher expires if it is not used within 2 days, so add it right before
-#   the next release.
+#   npm trusted publishing (OIDC). No npm token is stored anywhere. On
+#   npmjs.com: @peeve/n8n-nodes-peeve > Settings > Trusted Publisher >
+#   GitHub Actions: organization peeveai, repository n8n-nodes-peeve,
+#   workflow publish.yml, environment blank, with "npm publish" allowed.
+#   Provenance is signed by GitHub's OIDC token (id-token: write below).
 
 name: Publish
 
@@ -39,7 +27,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Stage on npm
+    name: Publish to npm
     runs-on: ubuntu-latest
     permissions:
       # OIDC token for npm trusted publishing and provenance.
@@ -56,7 +44,7 @@ jobs:
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Update npm (staged publishing needs 11.15.0 or later)
+      - name: Update npm (trusted publishing needs 11.5.1 or later)
         run: npm install -g npm@latest
 
       - name: Work out the version
@@ -73,7 +61,7 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then tag=next; else tag=latest; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "dist_tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Staging $v with dist-tag $tag"
+          echo "Publishing $v with dist-tag $tag"
 
       - name: Set package.json version
         env:
@@ -92,21 +80,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Stage on npm
+      - name: Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           # Lets the package's prepublishOnly guard (n8n-node prerelease) through.
           RELEASE_MODE: '1'
           DIST_TAG: ${{ steps.version.outputs.dist_tag }}
-        run: npm stage publish --provenance --access public --tag "$DIST_TAG"
-
-      - name: Summary
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          {
-            echo "### @peeve/n8n-nodes-peeve $VERSION is staged on npm"
-            echo
-            echo "Approve it at https://www.npmjs.com/package/@peeve/n8n-nodes-peeve (Staged Packages tab, 2FA)."
-            echo "It is not installable until approved."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: npm publish --provenance --access public --tag "$DIST_TAG"

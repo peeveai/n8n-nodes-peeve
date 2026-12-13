@@ -60,8 +60,7 @@ Publishing to npm happens only through GitHub Actions, when a GitHub Release is 
 
 1. Add an entry to `CHANGELOG.md` on `main`.
 2. Publish a GitHub Release with a new tag named after the version, for example `0.2.0`.
-3. The Publish workflow lints, tests, builds and stages the package on npm with provenance.
-4. A maintainer approves the staged version on npmjs.com (Staged Packages tab, 2FA). It is installable after that.
+3. The Publish workflow lints, tests, builds and publishes the package to npm with provenance, through npm trusted publishing.
 
 See the comments at the top of `.github/workflows/publish.yml` for the npm auth setup.
 
