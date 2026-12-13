@@ -17,7 +17,16 @@
 #
 # ─── ONE-TIME SETUP ────────────────────────────────────────────────────────────
 #
-# npm Trusted Publishing (OIDC). No npm token is stored anywhere.
+# FIRST PUBLISH: npm only lets you add a Trusted Publisher to a package that
+# already exists, so the first release needs a token:
+#   1. On npmjs.com create a granular access token with read and write on the
+#      @peeve scope (or all packages), with "Bypass 2FA" ticked.
+#   2. Add it to this repo as the Actions secret NPM_TOKEN.
+#   3. Run this workflow once (Actions > Publish > Run workflow).
+#   4. Set up the Trusted Publisher below, then delete the NPM_TOKEN secret and
+#      revoke the token. Later releases authenticate with OIDC only.
+#
+# npm Trusted Publishing (OIDC).
 #   On npmjs.com: @peeve/n8n-nodes-peeve > Settings > Trusted Publisher >
 #   GitHub Actions:
 #     Organization or user: peeveai
@@ -145,7 +154,10 @@ jobs:
 
       - name: Publish
         # Lints, builds and publishes with provenance. npm authenticates through
-        # the trusted publisher (OIDC); no npm token is used.
+        # the trusted publisher (OIDC) when one is set up, and otherwise falls
+        # back to the NPM_TOKEN secret (needed once, for the very first publish).
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm run release
 
       - name: Create the GitHub Release
