@@ -1,12 +1,14 @@
 # Publishes @peeve/n8n-nodes-peeve to npm when a GitHub Release is published.
 #
 # HOW TO RELEASE
-#   1. Add an entry to CHANGELOG.md on main.
+#   1. On main, bump the version (npm version 0.2.0 --no-git-tag-version),
+#      add an entry to CHANGELOG.md, and commit both.
 #   2. On GitHub: Releases > Draft a new release. Create a tag named after the
 #      version (e.g. 0.2.0, no "v"), target main, write the notes, Publish.
-#   3. This workflow sets package.json to the tag's version, lints, tests,
-#      builds and publishes to npm with provenance. A pre-release goes out
-#      under the "next" dist-tag instead of "latest".
+#   3. This workflow checks that package.json in the tagged commit carries the
+#      tag's version, then lints, tests, builds and publishes to npm with
+#      provenance. The repository and npm always show the same version. A
+#      pre-release goes out under the "next" dist-tag instead of "latest".
 #
 # AUTH
 #   npm trusted publishing (OIDC). No npm token is stored anywhere. On
@@ -55,6 +57,10 @@ jobs:
         run: |
           v="${TAG#v}"
           echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Release tag $TAG is not a version like 1.2.3"; exit 1; }
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$pkg" != "$v" ]; then
+            echo "package.json says $pkg but the release tag is $v. Commit the version bump to main, then tag that commit."; exit 1
+          fi
           if npm view "$(node -p "require('./package.json').name")@$v" version >/dev/null 2>&1; then
             echo "Version $v is already on npm"; exit 1
           fi
@@ -63,10 +69,6 @@ jobs:
           echo "dist_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Publishing $v with dist-tag $tag"
 
-      - name: Set package.json version
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
 
       - name: Install dependencies
         run: npm ci

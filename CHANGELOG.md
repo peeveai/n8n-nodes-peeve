@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (2026-12-15)
+
+- The version in `package.json` on `main` now matches the version on npm. The publish workflow no longer sets the version at publish time; it checks that the release tag matches `package.json` and stops if they differ.
+- README: a worked example (daily Slack digest of unsolved conversations) with sample output.
+- No changes to the node or credential.
+
 ## 0.1.3 (2026-12-13)
 
 - First version live on npm, published from GitHub Actions through npm trusted publishing with provenance. No code changes from 0.1.1.

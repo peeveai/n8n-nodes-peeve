@@ -1,6 +1,6 @@
 {
 	"name": "@peeve/n8n-nodes-peeve",
-	"version": "0.1.0",
+	"version": "0.1.4",
 	"description": "Read Peeve conversations, appointments, leads and analytics with the Peeve API.",
 	"license": "MIT",
 	"homepage": "https://peeve.ai",
